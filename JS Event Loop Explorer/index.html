@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JS Event Loop Visualizer</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code&display=swap" rel="stylesheet">
+</head>
+<body>
+  
+  <header>
+    <div class="logo">
+      <div class="logo-icon"></div>
+      <h1>JS Event Loop Explorer</h1>
+    </div>
+    <div class="controls top-controls">
+      <select id="exampleSelect">
+        <option value="sync">Synchronous Flow</option>
+        <option value="timeout">setTimeout (Basic)</option>
+        <option value="timeout_diff">setTimeout (Diff Delays)</option>
+        <option value="promise">Promises (Microtasks)</option>
+        <option value="promise_timeout">Promises & setTimeout</option>
+        <option value="async_await">Async / Await</option>
+        <option value="nested_timeout">Nested setTimeout</option>
+        <option value="starvation">Starvation (Infinite Microtasks)</option>
+        <option value="blocking">Blocking Sync Loop</option>
+        <option value="custom">-- Custom Code --</option>
+      </select>
+      <div class="playback-controls">
+        <button id="runBtn" class="btn primary-btn"><svg class="icon" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg> Run</button>
+        <button id="pauseBtn" class="btn secondary-btn" style="display:none;"><svg class="icon" viewBox="0 0 24 24"><path fill="currentColor" d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg> Pause</button>
+        <button id="stepBtn" class="btn secondary-btn"><svg class="icon" viewBox="0 0 24 24"><path fill="currentColor" d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg> Step</button>
+        <button id="resetBtn" class="btn outline-btn"><svg class="icon" viewBox="0 0 24 24"><path fill="currentColor" d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg> Reset</button>
+        <select id="speedSelect" class="speed-select">
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1x</option>
+          <option value="2">2x</option>
+          <option value="4">4x</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Error Alerts Overlay -->
+  <div id="errorOverlay" class="error-overlay hidden">
+    <div class="error-box">
+      <h3 id="errorTitle">Warning</h3>
+      <p id="errorDescription">Event Loop blocked.</p>
+      <button id="dismissErrorBtn" class="btn primary-btn">Dismiss</button>
+    </div>
+  </div>
+
+  <div class="scroll-wrapper custom-scrollbar">
+    <main class="container">
+    <div class="left-panel">
+      
+      <section class="code-section panel">
+        <div class="panel-header">
+          <h2>JavaScript Editor</h2>
+          <span id="customBadge" class="badge">Read-only</span>
+        </div>
+        <textarea id="codeInput" readonly spellcheck="false"></textarea>
+      </section>
+      
+      <section class="output-section panel">
+        <div class="panel-header">
+          <h2>Console Output</h2>
+        </div>
+        <div id="outputConsole" class="terminal custom-scrollbar"></div>
+      </section>
+
+    </div>
+
+    <div class="right-panel">
+      
+      <section class="visualization panel">
+        <!-- Visualization Area -->
+        <div class="vis-grid">
+          
+          <div class="box callstack">
+            <div class="box-header">Call Stack</div>
+            <div class="stack custom-scrollbar" id="callStack"></div>
+          </div>
+          
+          <div class="box webapis">
+            <div class="box-header">Web APIs (Timers/Promises)</div>
+            <div class="queue webapi-queue custom-scrollbar" id="webApiQueue"></div>
+          </div>
+
+          <div class="box microtask">
+            <div class="box-header">Microtask Queue</div>
+            <div class="queue custom-scrollbar" id="microtaskQueue"></div>
+          </div>
+
+          <div class="box macrotask">
+            <div class="box-header">Macrotask Queue</div>
+            <div class="queue custom-scrollbar" id="macrotaskQueue"></div>
+          </div>
+
+        </div>
+
+        <div class="event-loop-container">
+          <div class="arrows left-arrow"></div>
+          <div class="box eventloop">
+            <div class="event-loop-ring" id="eventLoopRing">
+              <svg viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="45" fill="none" class="ring-track"></circle>
+                <circle cx="50" cy="50" r="45" fill="none" class="ring-progress"></circle>
+                <polygon points="50,0 55,10 45,10" fill="#2196f3" class="ring-arrow" />
+              </svg>
+              <span>Event Loop</span>
+            </div>
+            <div class="status-msg" id="loopStatus">Idle...</div>
+          </div>
+          <div class="arrows right-arrow"></div>
+        </div>
+      </section>
+
+      <section class="flow-section panel">
+        <div class="panel-header">
+          <h2>Execution Flow Timeline</h2>
+        </div>
+        <div id="flowTimeline" class="timeline custom-scrollbar">
+          <!-- Flow nodes will go here -->
+        </div>
+      </section>
+
+    </div>
+    </main>
+
+    <section class="manual-guide panel">
+      <h2>How It Works - The Manual Guide</h2>
+      
+      <div class="guide-grid">
+        <div class="guide-card">
+          <h3><span class="indicator stack"></span> Call Stack</h3>
+          <p>This is where synchronous JavaScript code executes. The engine pushes function calls onto the stack, executes them, and pops them off. It processes one operation at a time (single-threaded).</p>
+        </div>
+        
+        <div class="guide-card">
+          <h3><span class="indicator api"></span> Web APIs</h3>
+          <p>Asynchronous operations like <code>setTimeout</code> or DOM events are handled by the browser's Web APIs (outside the main JavaScript thread). Once finished, their callbacks are sent to the task queues.</p>
+        </div>
+        
+        <div class="guide-card">
+          <h3><span class="indicator micro"></span> Microtask Queue</h3>
+          <p>This queue has the highest priority. It holds callbacks from Promises (e.g., <code>.then()</code>/<code>.catch()</code>) and <code>MutationObserver</code>. The Event Loop empties this entire queue before moving to Macrotasks.</p>
+        </div>
+        
+        <div class="guide-card">
+          <h3><span class="indicator macro"></span> Macrotask Queue</h3>
+          <p>Also known as the Task Queue, it holds callbacks from <code>setTimeout</code>, <code>setInterval</code>, and UI events. The Event Loop processes exactly ONE Macrotask, and then checks the Microtask Queue again.</p>
+        </div>
+      </div>
+
+      <div class="event-loop-explainer">
+        <h3>The Event Loop Cycle:</h3>
+        <p><strong>1. Execute</strong> tasks from the Call Stack until it is empty.</p>
+        <p><strong>2. Check Microtasks:</strong> Process ALL microtasks until the queue is fully empty. (If a microtask adds another microtask, it gets executed immediately, which can cause starvation!).</p>
+        <p><strong>3. Render:</strong> The browser may pause to update the UI.</p>
+        <p><strong>4. Check Macrotasks:</strong> Take the FIRST task from the Macrotask Queue, push it to the Call Stack, and repeat.</p>
+      </div>
+
+    </section>
+  </div>  <script type="module" src="js/app.js"></script>
+</body>
+</html>
